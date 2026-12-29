@@ -369,13 +369,23 @@ window.BK.current=function(){
   for(var n=1;n<8;n++)j.matches[n]={score:SCORE[n],pass:PASS[n]};
   return j;
 };
-window.BK.ready=fetch('bracket.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){
-  if(!j)return null;
-  apply(j);
-  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){apply(j);if(window.ADM)ADM.extras(j)});
-  else if(window.ADM)ADM.extras(j);
-  return j;
-}).catch(function(){return null});
+window.CS_JSONBIN_ID=window.CS_JSONBIN_ID||'';
+window.BK.ready=(function(){
+  var id=(window.CS_JSONBIN_ID||'').trim();
+  var url=id?('https://api.jsonbin.io/v3/b/'+id+'/latest'):('bracket.json?'+Date.now());
+  return fetch(url,{cache:'no-store'}).then(function(r){
+    if(!r.ok) return null;
+    return r.json();
+  }).then(function(j){
+    if(!j) return null;
+    if(j && j.record && typeof j.record==='object') j=j.record;
+    if(!j || !j.teams) return null;
+    apply(j);
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){apply(j);if(window.ADM)ADM.extras(j)});
+    else if(window.ADM)ADM.extras(j);
+    return j;
+  }).catch(function(){return null});
+})();
 })();
 </script>
 <section class="news"><article class="next">
@@ -2956,19 +2966,19 @@ function panel(box){
     var head=mk('div');
     head.append(btn('✕ Закрыть', close), mk('h2',null,'Админ-панель v2'));
     var tabs=mk('div');
-    ['Сетка','Новости','Игроки / FA','Визиты'].forEach(function(n,i){
+    ['Сетка','Новости','Игроки / FA','Публикация','Визиты'].forEach(function(n,i){
       tabs.appendChild(btn(n, function(){ tab=i; render(); }));
     });
     view=mk('div'); note=mk('p'); note.setAttribute('role','status');
     var acts=mk('div','box');
     acts.append(
-      btn('👁 Посмотреть на сайте', function(){ if(window.BK) BK.apply(data); extras(data); close(); }),
+      btn('👁 Только у меня (превью)', function(){ if(window.BK) BK.apply(data); extras(data); close(); }),
       btn('⬇️ Скачать bracket.json', download, 'main'),
       btn('↩️ Сбросить черновик', function(){
         try{ localStorage.removeItem(DRAFT); }catch(e){}
         data=clone(pub); if(window.BK) BK.apply(data); extras(data); render(); say('Вернул опубликованное.');
       }),
-      mk('div',null,'Чтобы изменения увидели все: скачай файл и положи рядом с index.html (с заменой).'),
+      mk('div',null,'Превью — только у тебя. Чтобы увидели все: вкладка «Публикация» (JSONBin) или скачай bracket.json и залей на хостинг.'),
       note
     );
     box.append(head, tabs, view, acts);
@@ -2978,7 +2988,7 @@ function panel(box){
     function render(){
       _a(tabs.children).forEach(function(b,i){ b.setAttribute('aria-selected', i===tab); });
       view.textContent='';
-      [bracket, function(){ list('news'); }, function(){ list('fa'); }, visits][tab]();
+      [bracket, function(){ list('news'); }, function(){ list('fa'); }, publish, visits][tab]();
     }
 
     function rosterNames(){
@@ -3091,6 +3101,55 @@ function panel(box){
         };
         row.append(c, mk('span',null,t)); view.appendChild(row);
       });
+    }
+
+    /* ── publish for everyone via JSONBin ── */
+    function publish(){
+      view.appendChild(mk('h3',null,'Публикация для всех'));
+      view.appendChild(mk('p',null,'Сейчас «Посмотреть на сайте» меняет данные только у тебя. Чтобы увидели все — опубликуй в JSONBin (бесплатно) или загрузи bracket.json на хостинг.'));
+      view.appendChild(mk('h3',null,'Вариант 1 — JSONBin (рекомендуется)'));
+      view.appendChild(mk('p',null,'1. Зайди на jsonbin.io → Sign up → Create bin → вставь любой JSON {} → Create.'));
+      view.appendChild(mk('p',null,'2. Скопируй Bin ID из URL (длинный код) и Master Key из профиля.'));
+      view.appendChild(mk('p',null,'3. Впиши ниже и нажми «Опубликовать для всех».'));
+      view.appendChild(mk('p',null,'4. Один раз пропиши Bin ID в index.html: window.CS_JSONBIN_ID=\'твой_id\'; (или скажи мне — пропишу).'));
+
+      var binId=''; var master='';
+      try{ binId=localStorage.getItem('cs_bin_id')||''; master=localStorage.getItem('cs_bin_key')||''; }catch(e){}
+
+      var idInp=inp(binId,'Bin ID из jsonbin.io',function(v){ try{localStorage.setItem('cs_bin_id',v.trim())}catch(e){} });
+      var keyInp=inp(master,'Master Key (только у тебя в браузере)',function(v){ try{localStorage.setItem('cs_bin_key',v.trim())}catch(e){} });
+      keyInp.type='password';
+      view.appendChild(mk('small',null,'Bin ID')); view.appendChild(idInp);
+      view.appendChild(mk('small',null,'Master Key')); view.appendChild(keyInp);
+
+      view.appendChild(btn('🌐 Опубликовать для всех', function(){
+        var id=(idInp.value||'').trim();
+        var key=(keyInp.value||'').trim();
+        if(!id||!key){ say('Нужны Bin ID и Master Key'); return; }
+        if(data.teams.some(function(t){ return !t.name; })){ say('У команды пустое название'); return; }
+        say('Публикую…');
+        fetch('https://api.jsonbin.io/v3/b/'+id,{
+          method:'PUT',
+          headers:{
+            'Content-Type':'application/json',
+            'X-Master-Key':key,
+            'X-Bin-Versioning':'false'
+          },
+          body:_j.stringify(data)
+        }).then(function(r){
+          if(!r.ok) throw new Error('HTTP '+r.status);
+          return r.json();
+        }).then(function(){
+          try{ localStorage.setItem('cs_bin_id',id); localStorage.setItem('cs_bin_key',key); }catch(e){}
+          window.CS_JSONBIN_ID=id;
+          if(window.BK) BK.apply(data); extras(data);
+          say('Опубликовано! Если в index ещё нет CS_JSONBIN_ID — впиши: window.CS_JSONBIN_ID=\''+id+'\'; и залей index на хостинг один раз. Дальше хватит только кнопки «Опубликовать».');
+        }).catch(function(e){ say('Ошибка публикации: '+e+'. Проверь ID и Key.'); });
+      }, 'main'));
+
+      view.appendChild(mk('h3',null,'Вариант 2 — файл на хостинг'));
+      view.appendChild(mk('p',null,'Скачай bracket.json и залей на хостинг рядом с index.html (с заменой). После этого все увидят изменения.'));
+      view.appendChild(btn('⬇️ Скачать bracket.json', download));
     }
 
     /* ── visit webhook settings ── */
