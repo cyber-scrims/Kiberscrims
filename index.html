@@ -344,14 +344,38 @@ Object.keys(POS).forEach(function(n){
 }
 draw();
 window.BK={logo:LOGO,winner:function(n){var t=win(n);return t?t[0]:null}};
-fetch('bracket.json?'+Date.now()).then(function(r){return r.ok?r.json():null}).then(function(j){
-  if(!j||!j.teams||j.teams.length!==8)return;
-  var known={};Object.keys(M).forEach(function(n){M[n].forEach(function(t){known[t[0].toLowerCase()]=t[1]})});
-  j.teams.forEach(function(t,i){M[(i>>1)+1][i%2]=[t.name,known[t.name.toLowerCase()]||'',i+1];if(/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(t.logo||''))LOGO[t.name]=t.logo});
+var KNOWN={};Object.keys(M).forEach(function(n){M[n].forEach(function(t){KNOWN[t[0].toLowerCase()]=t[1]})});
+function apply(j){
+  if(!j||!j.teams||j.teams.length!==8)return false;
+  document.querySelectorAll('.teams .tc-w').forEach(function(w){var l=w.querySelector('label.tc span:last-child');if(l)KNOWN[l.textContent.trim().toLowerCase()]=(w.className.match(/\bt\d+\b/)||[''])[0]});
+  Object.keys(LOGO).forEach(function(k){delete LOGO[k]});
+  j.teams.forEach(function(t,i){M[(i>>1)+1][i%2]=[t.name,KNOWN[t.name.toLowerCase()]||'',i+1];if(/^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(t.logo||''))LOGO[t.name]=t.logo});
   for(var n=1;n<8;n++){var m=(j.matches||{})[n]||{};SCORE[n]=m.score||null;PASS[n]=m.pass}
   draw();window.BK.data=[1,2,3,4].map(function(n){return[M[n][0][0],M[n][1][0],'1/4 финала']});
+  document.querySelectorAll('.draw li').forEach(function(li,i){
+    if(i>3)return;
+    li.querySelectorAll(':scope>span').forEach(function(sp,k){
+      var t=M[i+1][k],ic=sp.querySelector('i'),b=sp.querySelector('b');if(!ic||!b)return;
+      ic.className='nl '+t[1];if(LOGO[t[0]])ic.style.setProperty('--logo','url("'+LOGO[t[0]]+'")');else ic.style.removeProperty('--logo');b.textContent=t[0];
+    });
+  });
   document.dispatchEvent(new Event('bk'));
-}).catch(function(){});
+  return true;
+}
+window.BK.apply=apply;
+window.BK.current=function(){
+  var j={teams:[],matches:{}};
+  [1,2,3,4].forEach(function(n){M[n].forEach(function(t){var o={name:t[0]};if(LOGO[t[0]])o.logo=LOGO[t[0]];j.teams.push(o)})});
+  for(var n=1;n<8;n++)j.matches[n]={score:SCORE[n],pass:PASS[n]};
+  return j;
+};
+window.BK.ready=fetch('bracket.json?'+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){
+  if(!j)return null;
+  apply(j);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){apply(j);if(window.ADM)ADM.extras(j)});
+  else if(window.ADM)ADM.extras(j);
+  return j;
+}).catch(function(){return null});
 })();
 </script>
 <section class="news"><article class="next">
@@ -2747,5 +2771,420 @@ html body #duel:has(.br.sheet){background:radial-gradient(#0000002e 2px,transpar
 html.calm body #duel:has(.br){animation:none}
 </style>
 <style>.br-pts{display:table;margin:.4rem auto;padding:.4rem 1rem;border-radius:99px;background:#ffd21f;color:#111;font-weight:800}</style>
+<style id="admin-css">
+#adm{position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#0d0b16;color:#eee;font:15px/1.4 system-ui,sans-serif;text-align:left;padding:1rem;overscroll-behavior:contain}
+#adm .in{max-width:40rem;margin:0 auto;padding-bottom:3rem}
+#adm h2,#adm h3{margin:.8rem 0 .5rem;font-family:system-ui,sans-serif;text-shadow:none;color:#ffd21f}
+#adm input,#adm select,#adm textarea{box-sizing:border-box;width:100%;min-width:0;margin:.2rem 0;padding:.6rem;font:16px system-ui,sans-serif;color:#fff;background:#1c1830;border:1px solid #4a4270;border-radius:8px;position:static;opacity:1}
+#adm button{margin:.2rem .2rem .2rem 0;padding:.6rem .9rem;font:700 14px system-ui,sans-serif;border:0;border-radius:8px;background:#332c55;color:#fff;cursor:pointer;width:auto}
+#adm button.main,#adm button[aria-selected=true]{background:#ffd21f;color:#14093f}
+#adm .box{border:1px solid #3a335c;border-radius:12px;padding:.7rem;margin:.6rem 0;background:#151226}
+#adm .two{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
+#adm .chk{display:flex;gap:.6rem;align-items:center;margin:.4rem 0}
+#adm .chk input{width:1.2rem;height:1.2rem;flex:none}
+#adm small{color:#a9a5bd}
+.adm-off{display:none!important}
+#admopen{display:block;width:100%;padding:.7rem;margin:.5rem 0;background:#2a2a30;color:#fff;border:2px solid #ffffff55}
+</style>
+<script id="admin-js">
+(function(){
+/* ── CyberScrims Admin v2 — denser control plane ── */
+var HASH='45122012c384c9d3d8f1973056d820e7d256253db23fc0c7b409ed23247fb8bd',
+    d=document, DRAFT='cs_admin_draft_v2', WEBHOOK_KEY='cs_visit_hook',
+    _s=String, _a=Array.from, _j=JSON;
+
+function mk(t,c,x){var e=d.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;if(t==='button')e.type='button';return e}
+function btn(x,fn,c){var b=mk('button',c,x);b.onclick=fn;return b}
+function inp(val,ph,fn,tag){var e=d.createElement(tag||'input');e.value=val==null?'':val;e.placeholder=ph||'';e.setAttribute('aria-label',ph||'');e.oninput=function(){fn(e.value);keep()};return e}
+function title(a){var h=a.querySelector('h2');return h?h.textContent.replace(/\s+/g,' ').trim():''}
+function cards(sec){return _a(d.querySelectorAll('section.'+sec+'>article:not(.next):not(.adm-item)'))}
+function clone(o){return _j.parse(_j.stringify(o))}
+function keep(){try{localStorage.setItem(DRAFT,_j.stringify(data))}catch(e){say('Черновик не сохранился — скачай файл перед закрытием.')}}
+function say(t){if(note)note.textContent=t}
+
+/* ── render dynamic FA / news cards (with logo + BTN) ── */
+function extras(j){
+  d.querySelectorAll('.adm-item').forEach(function(n){n.remove()});
+  var hidden=j.hidden||[];
+  ['news','fa'].forEach(function(sec){
+    var s=d.querySelector('section.'+sec); if(!s) return;
+    cards(sec).forEach(function(a){a.classList.toggle('adm-off', hidden.indexOf(title(a))>-1)});
+    var first=cards(sec)[0]||null;
+    (j[sec]||[]).forEach(function(it){
+      if(!it.title) return;
+      var a=mk('article','adm-item');
+      if(it.logo){
+        var img=mk('img'); img.src=it.logo; img.alt=''; img.style.cssText='width:64px;height:64px;object-fit:contain;border-radius:12px;margin:0 auto .5rem;display:block;border:2px solid var(--line,#5b48b8)';
+        a.appendChild(img);
+      }
+      a.appendChild(mk('h2',null,it.title));
+      if(it.text) a.appendChild(mk('p',null,it.text));
+      var links=mk('div'); links.style.cssText='display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;margin-top:.6rem';
+      var u=_s(it.tg||'').replace(/^(https:\/\/t\.me\/|@)/,'').trim();
+      if(/^[A-Za-z0-9_]{4,32}$/.test(u)){
+        var l=mk('a',null,'Написать @'+u); l.href='https://t.me/'+u; l.target='_blank'; l.rel='noopener'; links.appendChild(l);
+      }
+      var btn=_s(it.btn||'').trim();
+      if(btn){
+        var tag=btn.match(/(?:brawltime\.ninja\/profile\/|#)?([A-Z0-9]{3,12})/i);
+        var href=btn.indexOf('http')===0 ? btn : (tag ? 'https://brawltime.ninja/profile/'+tag[1].toUpperCase() : null);
+        if(href){
+          var bl=mk('a',null,'Brawl Time Ninja'); bl.href=href; bl.target='_blank'; bl.rel='noopener';
+          bl.style.cssText='background:linear-gradient(90deg,#22e4ff,#7b2ff7);color:#fff';
+          links.appendChild(bl);
+        }
+      }
+      if(links.childNodes.length) a.appendChild(links);
+      s.insertBefore(a, first);
+    });
+  });
+}
+window.ADM={extras:extras};
+
+var data,win,view,tab=0,note;
+
+function normalize(j){
+  var base=(window.BK&&BK.current)?BK.current():{teams:[],matches:{}};
+  var o=Object.assign({},j||{});
+  if(!o.teams||o.teams.length!==8) o.teams=base.teams||[];
+  o.matches=o.matches||base.matches||{};
+  o.news=o.news||[]; o.fa=o.fa||[]; o.hidden=o.hidden||[];
+  return o;
+}
+function published(){return (window.BK&&BK.ready?BK.ready:Promise.resolve(null)).then(function(j){return normalize(j?clone(j):null)})}
+
+var LOCK_KEY='cs_adm_lock', FAIL_KEY='cs_adm_fails', LOCK_MS=15*60*1000, MAX_FAIL=3;
+
+function lockInfo(){
+  try{
+    var until=+localStorage.getItem(LOCK_KEY)||0;
+    if(until > Date.now()) return {locked:true, left:Math.ceil((until-Date.now())/1000)};
+    if(until) localStorage.removeItem(LOCK_KEY);
+  }catch(e){}
+  return {locked:false, left:0};
+}
+function failCount(){
+  try{ return Math.max(0, +localStorage.getItem(FAIL_KEY)||0); }catch(e){ return 0; }
+}
+function setFails(n){
+  try{ if(n<=0) localStorage.removeItem(FAIL_KEY); else localStorage.setItem(FAIL_KEY, String(n)); }catch(e){}
+}
+function lockNow(){
+  try{ localStorage.setItem(LOCK_KEY, String(Date.now()+LOCK_MS)); setFails(0); }catch(e){}
+}
+function check(pass){
+  if(!window.crypto||!crypto.subtle) return Promise.reject(new Error('https'));
+  return crypto.subtle.digest('SHA-256', new TextEncoder().encode(pass)).then(function(b){
+    return _a(new Uint8Array(b),function(x){return('0'+x.toString(16)).slice(-2)}).join('')===HASH;
+  });
+}
+
+var authed=false;
+function open(){
+  if(win) return;
+  win=mk('div'); win.id='adm';
+  win.setAttribute('role','dialog'); win.setAttribute('aria-modal','true'); win.setAttribute('aria-label','Админ-панель');
+  var box=mk('div','in'); win.appendChild(box); d.body.appendChild(win);
+  if(authed) return panel(box);
+
+  var li=lockInfo();
+  note=mk('p');
+  if(li.locked){
+    var mins=Math.ceil(li.left/60);
+    box.append(
+      mk('h2',null,'🔐 Вход заблокирован'),
+      mk('p',null,'Слишком много неверных попыток. Попробуй через '+mins+' мин.'),
+      note,
+      btn('Закрыть', close)
+    );
+    var t0=Date.now();
+    var iv=setInterval(function(){
+      var L=lockInfo();
+      if(!L.locked){ clearInterval(iv); box.textContent=''; openLogin(box); return; }
+      note.textContent='Осталось ~'+Math.ceil(L.left/60)+' мин ('+L.left+' сек)';
+    }, 1000);
+    return;
+  }
+  openLogin(box);
+}
+
+function openLogin(box){
+  box.textContent='';
+  var f=mk('form'), p=mk('input'); p.type='password'; p.placeholder='Пароль'; p.autocomplete='current-password'; p.setAttribute('aria-label','Пароль');
+  var go=mk('button','main','Войти'); go.type='submit';
+  note=mk('p');
+  var left=MAX_FAIL - failCount();
+  if(left < MAX_FAIL) note.textContent='Осталось попыток: '+left;
+  f.append(p, go, btn('Закрыть', close));
+  f.onsubmit=function(e){
+    e.preventDefault();
+    if(lockInfo().locked){ open(); return; }
+    go.disabled=true;
+    check(p.value).then(function(ok){
+      go.disabled=false;
+      if(!ok){
+        var n=failCount()+1;
+        setFails(n);
+        p.value='';
+        if(n >= MAX_FAIL){
+          lockNow();
+          say('3 ошибки. Вход заблокирован на 15 минут.');
+          setTimeout(function(){ if(win){ win.remove(); win=null; open(); } }, 900);
+          return;
+        }
+        say('Неверный пароль. Осталось попыток: '+(MAX_FAIL-n));
+        return;
+      }
+      setFails(0);
+      try{ localStorage.removeItem(LOCK_KEY); }catch(e){}
+      authed=true; box.textContent=''; panel(box);
+    }, function(){ go.disabled=false; say('Вход только по https.'); });
+  };
+  box.append(mk('h2',null,'🔐 Вход для админа'), f, note); p.focus();
+}
+function close(){
+  if(win){ win.remove(); win=null; }
+  if(location.hash==='#admin') history.replaceState(null,'',location.pathname+location.search);
+}
+
+function panel(box){
+  published().then(function(pub){
+    var draft=null;
+    try{ draft=_j.parse(localStorage.getItem(DRAFT)); }catch(e){}
+    data = draft ? normalize(draft) : pub;
+
+    var head=mk('div');
+    head.append(btn('✕ Закрыть', close), mk('h2',null,'Админ-панель v2'));
+    var tabs=mk('div');
+    ['Сетка','Новости','Игроки / FA','Визиты'].forEach(function(n,i){
+      tabs.appendChild(btn(n, function(){ tab=i; render(); }));
+    });
+    view=mk('div'); note=mk('p'); note.setAttribute('role','status');
+    var acts=mk('div','box');
+    acts.append(
+      btn('👁 Посмотреть на сайте', function(){ if(window.BK) BK.apply(data); extras(data); close(); }),
+      btn('⬇️ Скачать bracket.json', download, 'main'),
+      btn('↩️ Сбросить черновик', function(){
+        try{ localStorage.removeItem(DRAFT); }catch(e){}
+        data=clone(pub); if(window.BK) BK.apply(data); extras(data); render(); say('Вернул опубликованное.');
+      }),
+      mk('div',null,'Чтобы изменения увидели все: скачай файл и положи рядом с index.html (с заменой).'),
+      note
+    );
+    box.append(head, tabs, view, acts);
+    box.tabs=tabs;
+    render();
+
+    function render(){
+      _a(tabs.children).forEach(function(b,i){ b.setAttribute('aria-selected', i===tab); });
+      view.textContent='';
+      [bracket, function(){ list('news'); }, function(){ list('fa'); }, visits][tab]();
+    }
+
+    function rosterNames(){
+      return _a(d.querySelectorAll('.teams .tc-w label.tc span:last-child'), function(e){ return e.textContent.trim(); });
+    }
+    function nameOf(n,k){
+      if(n<5) return data.teams[(n-1)*2+k].name;
+      var f={5:[1,2],6:[3,4],7:[5,6]}[n][k], w=winner(f);
+      return w===null ? 'Победитель матча '+f : nameOf(f,w);
+    }
+    function winner(n){
+      var m=data.matches[n]||{};
+      if(m.pass===0||m.pass===1) return m.pass;
+      var r=m.score;
+      return r && r[0]!==r[1] ? (r[0]>r[1]?0:1) : null;
+    }
+    function live(tag,fn){ var e=mk(tag,'live'); e.fn=fn; e.textContent=fn(); return e; }
+    function relabel(){ view.querySelectorAll('.live').forEach(function(e){ e.textContent=e.fn(); }); }
+
+    function bracket(){
+      view.appendChild(mk('h3',null,'Команды'));
+      var names=rosterNames();
+      data.teams.forEach(function(t,i){
+        var b=mk('div','box');
+        b.appendChild(mk('small',null,'Матч '+((i>>1)+1)+', команда '+(i%2+1)));
+        var s=mk('select'); s.setAttribute('aria-label','Команда из ростеров');
+        s.appendChild(new Option('— своё название —',''));
+        names.forEach(function(n){ s.appendChild(new Option(n,n)); });
+        s.value = names.indexOf(t.name)>-1 ? t.name : '';
+        s.onchange=function(){ if(s.value){ t.name=s.value; delete t.logo; } keep(); render(); };
+        var nm=inp(t.name,'Название команды',function(v){ t.name=v.trim(); });
+        nm.oninput=(function(old){ return function(){ old(); relabel(); }; })(nm.oninput);
+        var file=mk('input'); file.type='file'; file.accept='image/*'; file.setAttribute('aria-label','Логотип');
+        file.onchange=function(){ logo(file.files[0], function(u){ t.logo=u; keep(); say('Логотип: '+t.name); }); };
+        b.append(s, nm, mk('small',null,'Свой логотип (не обязательно)'), file);
+        if(t.logo) b.appendChild(btn('Убрать логотип', function(){ delete t.logo; keep(); render(); }));
+        view.appendChild(b);
+      });
+      view.appendChild(mk('h3',null,'Матчи'));
+      [1,2,3,4,5,6,7].forEach(function(n){
+        var m=data.matches[n]=data.matches[n]||{}, b=mk('div','box');
+        b.appendChild(mk('b',null,(n<5?'1/4 финала':n<7?'Полуфинал':'Финал')+', матч '+n));
+        var g=mk('div','two');
+        [0,1].forEach(function(k){
+          var c=mk('div'); c.appendChild(live('div', function(){ return nameOf(n,k); }));
+          var x=inp(m.score?m.score[k]:'','Счёт', function(v){
+            var sc=m.score?m.score.slice():[0,0]; sc[k]=Math.max(0,parseInt(v,10)||0);
+            var all=g.querySelectorAll('input');
+            m.score = all[0].value===''&&all[1].value==='' ? null : sc;
+          });
+          x.type='number'; x.min=0;
+          x.oninput=(function(old){ return function(){ old(); relabel(); }; })(x.oninput);
+          c.appendChild(x); g.appendChild(c);
+        });
+        var s=mk('select'); s.setAttribute('aria-label','Кто прошёл дальше');
+        [['','Дальше проходит: по счёту'],['0','Прошёл: '+nameOf(n,0)],['1','Прошёл: '+nameOf(n,1)]].forEach(function(o){ s.appendChild(new Option(o[1],o[0])); });
+        [0,1].forEach(function(k){ var o=s.options[k+1]; o.className='live'; o.fn=function(){ return 'Прошёл: '+nameOf(n,k); }; });
+        s.value = m.pass===0||m.pass===1 ? _s(m.pass) : '';
+        s.onchange=function(){ if(s.value==='') delete m.pass; else m.pass=+s.value; keep(); render(); };
+        b.append(g,s); view.appendChild(b);
+      });
+      view.appendChild(btn('Очистить все результаты', function(){ data.matches={}; keep(); render(); }));
+    }
+
+    /* ── list: news or FA / players with BTN + logo ── */
+    function list(sec){
+      var isFa = sec==='fa';
+      view.appendChild(btn(isFa ? '➕ Новый игрок / FA' : '➕ Новая новость', function(){
+        data[sec].unshift({title:'', text:'', tg:'', btn:'', logo:''});
+        keep(); render();
+      }, 'main'));
+
+      data[sec].forEach(function(it,i){
+        var b=mk('div','box');
+        b.append(
+          inp(it.title, isFa ? 'Ник / заголовок (например 🇺🇦 Nick)' : 'Заголовок', function(v){ it.title=v; }),
+          inp(it.text, 'Текст (не обязательно)', function(v){ it.text=v; }, 'textarea')
+        );
+        if(isFa){
+          b.appendChild(inp(it.tg, 'Telegram, например @nick', function(v){ it.tg=v; }));
+          var btnIn=inp(it.btn, 'Ссылка Brawl Time Ninja или тег #ABC123', function(v){ it.btn=v; });
+          b.appendChild(btnIn);
+          b.appendChild(mk('small',null,'Вставь https://brawltime.ninja/profile/XXXX или просто #XXXX / XXXX — кнопка появится на карточке'));
+          var file=mk('input'); file.type='file'; file.accept='image/*'; file.setAttribute('aria-label','Логотип игрока');
+          file.onchange=function(){
+            logo(file.files[0], function(u){ it.logo=u; keep(); say('Логотип добавлен'); render(); });
+          };
+          b.appendChild(mk('small',null,'Логотип / аватар (не обязательно)'));
+          b.appendChild(file);
+          if(it.logo){
+            var prev=mk('img'); prev.src=it.logo; prev.style.cssText='width:48px;height:48px;object-fit:contain;border-radius:8px;margin:.3rem 0;display:block';
+            b.appendChild(prev);
+            b.appendChild(btn('Убрать логотип', function(){ delete it.logo; keep(); render(); }));
+          }
+        }
+        b.appendChild(btn('🗑 Удалить', function(){ data[sec].splice(i,1); keep(); render(); }));
+        view.appendChild(b);
+      });
+
+      var old=cards(sec);
+      if(!old.length) return;
+      view.appendChild(mk('h3',null,'Старые карточки (галочка = показывать)'));
+      old.forEach(function(a){
+        var t=title(a), row=mk('div','chk'), c=mk('input');
+        c.type='checkbox'; c.checked=data.hidden.indexOf(t)<0; c.setAttribute('aria-label',t);
+        c.onchange=function(){
+          data.hidden=data.hidden.filter(function(x){ return x!==t; });
+          if(!c.checked) data.hidden.push(t);
+          keep();
+        };
+        row.append(c, mk('span',null,t)); view.appendChild(row);
+      });
+    }
+
+    /* ── visit webhook settings ── */
+    function visits(){
+      view.appendChild(mk('h3',null,'Уведомления о визитах'));
+      view.appendChild(mk('p',null,'На статическом сайте нельзя безопасно слать в Telegram напрямую (токен бота светится). Используй webhook:'));
+      view.appendChild(mk('p',null,'1) Создай топик на ntfy.sh (бесплатно) или Cloudflare Worker, который пишет в @detopik'));
+      view.appendChild(mk('p',null,'2) Вставь URL ниже. При каждом новом визите (раз в сессию) сайт сделает POST с текстом «visit».'));
+      var cur='';
+      try{ cur=localStorage.getItem(WEBHOOK_KEY)||''; }catch(e){}
+      var wh=inp(cur, 'https://ntfy.sh/твой-секретный-топик', function(v){
+        try{ localStorage.setItem(WEBHOOK_KEY, v.trim()); }catch(e){}
+        say(v.trim() ? 'Webhook сохранён' : 'Webhook очищен');
+      });
+      view.appendChild(wh);
+      view.appendChild(btn('Проверить сейчас', function(){
+        var u=(wh.value||'').trim();
+        if(!u){ say('Сначала вставь URL'); return; }
+        pingVisit(u, true).then(function(){ say('Тестовый ping отправлен'); }, function(e){ say('Ошибка: '+e); });
+      }));
+      view.appendChild(mk('small',null,'Пример ntfy: https://ntfy.sh/bscyberscrims-visits-XXXX — потом в приложении ntfy подпишись на этот топик. Для Telegram сделай Worker, который принимает POST и шлёт bot API.'));
+    }
+
+    function download(){
+      if(data.teams.some(function(t){ return !t.name; })){ say('У какой-то команды пустое название.'); return; }
+      var a=mk('a');
+      a.href=URL.createObjectURL(new Blob([_j.stringify(data)],{type:'application/json'}));
+      a.download='bracket.json';
+      d.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+      say('Файл скачан. Загрузи на хостинг рядом с index.html.');
+    }
+  });
+}
+
+function logo(file, done){
+  if(!file) return;
+  var u=URL.createObjectURL(file), img=new Image();
+  img.onload=function(){
+    var k=Math.min(1, 160/Math.max(img.width, img.height));
+    var c=d.createElement('canvas');
+    c.width=Math.round(img.width*k)||1; c.height=Math.round(img.height*k)||1;
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    URL.revokeObjectURL(u);
+    done(c.toDataURL('image/png'));
+  };
+  img.onerror=function(){ URL.revokeObjectURL(u); say('Не получилось открыть картинку.'); };
+  img.src=u;
+}
+
+function pingVisit(url, force){
+  if(!url) return Promise.resolve();
+  var key='cs_visit_sent_'+new Date().toDateString();
+  try{ if(!force && sessionStorage.getItem(key)) return Promise.resolve(); }catch(e){}
+  var body='visit · '+location.hostname+' · '+new Date().toISOString().slice(0,19)+' · '+navigator.language;
+  return fetch(url, {
+    method:'POST',
+    body: body,
+    headers:{'Content-Type':'text/plain'},
+    mode:'no-cors',
+    keepalive:true
+  }).then(function(){
+    try{ sessionStorage.setItem(key,'1'); }catch(e){}
+  });
+}
+
+/* boot — admin hidden: only #admin hash or 7 clicks on logo */
+window.addEventListener('hashchange', function(){ if(location.hash==='#admin') open(); });
+if(location.hash==='#admin') open();
+
+/* secret: 7 быстрых кликов по логотипу */
+(function(){
+  var clicks=0, t=0;
+  function onLogo(){
+    var now=Date.now();
+    if(now-t > 2000) clicks=0;
+    t=now; clicks++;
+    if(clicks >= 7){ clicks=0; open(); }
+  }
+  function bind(){
+    var logo=d.querySelector('.logo') || d.querySelector('.logo img') || d.querySelector('h1');
+    if(logo){ logo.addEventListener('click', onLogo); logo.style.cursor='default'; }
+  }
+  if(d.readyState==='loading') d.addEventListener('DOMContentLoaded', bind); else bind();
+})();
+
+if(window.BK && BK.ready) BK.ready.then(function(j){ if(j) extras(j); });
+
+/* silent visit ping (once per session) */
+try{
+  var hook=localStorage.getItem(WEBHOOK_KEY);
+  if(hook) setTimeout(function(){ pingVisit(hook, false); }, 1800);
+}catch(e){}
+})();
+</script>
 </body>
 </html>
