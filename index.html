@@ -355,7 +355,7 @@ if(img.complete&&img.naturalWidth)go();else img.onload=go;
 (function(){
 /* СЧЁТ МАТЧЕЙ: впиши [левый, правый], например 1:[2,1]. null = ещё не сыгран.
    1-4 четвертьфиналы, 5-6 полуфиналы, 7 финал */
-var SCORE={1:null,2:null,3:null,4:null,5:null,6:null,7:null};
+var SCORE={1:[0,2],2:[2,0],3:[2,0],4:null,5:null,6:null,7:null};
 var M={1:[['SKKT Gusi','t3',1],['Vinar Esports','t2',2]],2:[['WW Team','t7',3],['BronzeDefence','t9',4]],3:[['Fut Esports CIS','t10',5],['Team Watch Demo','t12',6]],4:[['Bagget Huesos Team','t13',7],['Sosateli Team','t4',8]]};
 var FROM={5:[1,2],6:[3,4],7:[5,6]},POS={1:[0,0],2:[0,1],3:[0,2],4:[0,3],5:[1,.5],6:[1,2.5],7:[2,1.5]};
 var W=230,H=68,GX=36,GY=26,TOP=34,root=document.getElementById('bk');
